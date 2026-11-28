@@ -30,6 +30,8 @@ func (sc *Controller) RegisterRoutes() {
 	// Создание наборов и стикеров — любой авторизованный пользователь
 	user.POST("sticker-packs", sc.CreatePack)
 	user.POST("sticker-packs/:id/stickers", sc.CreateSticker)
+	user.PATCH("stickers/:id", sc.UpdateSticker)
+	user.DELETE("stickers/:id", sc.DeleteSticker)
 
 	admin := sc.E.Group("/admin")
 	admin.Use(sc.RequireAdmin())
@@ -156,6 +158,7 @@ type createStickerRequest struct {
 	Slug      string `json:"slug" binding:"required,max=80"`
 	Title     string `json:"title"`
 	ImageUUID string `json:"image_uuid" binding:"required"`
+	AudioUUID string `json:"audio_uuid"`
 	Emoji     string `json:"emoji"`
 	SortOrder int    `json:"sort_order"`
 }
@@ -163,6 +166,7 @@ type createStickerRequest struct {
 type updateStickerRequest struct {
 	Title     *string `json:"title"`
 	ImageUUID *string `json:"image_uuid"`
+	AudioUUID *string `json:"audio_uuid"`
 	Emoji     *string `json:"emoji"`
 	SortOrder *int    `json:"sort_order"`
 }
@@ -242,6 +246,7 @@ func (sc *Controller) CreateSticker(c *gin.Context) {
 		Slug:      req.Slug,
 		Title:     req.Title,
 		ImageUUID: req.ImageUUID,
+		AudioUUID: req.AudioUUID,
 		Emoji:     req.Emoji,
 		SortOrder: req.SortOrder,
 	})
@@ -274,6 +279,7 @@ func (sc *Controller) UpdateSticker(c *gin.Context) {
 	if err := item.Update(c.Request.Context(), sc.DI.DB, sticker.UpdateStickerInput{
 		Title:     req.Title,
 		ImageUUID: req.ImageUUID,
+		AudioUUID: req.AudioUUID,
 		Emoji:     req.Emoji,
 		SortOrder: req.SortOrder,
 	}); err != nil {

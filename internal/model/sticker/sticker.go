@@ -14,6 +14,7 @@ type Sticker struct {
 	Slug      string    `json:"slug" gorm:"size:80;not null;uniqueIndex:idx_pack_sticker_slug,priority:2"`
 	Title     string    `json:"title" gorm:"size:120;not null;default:''"`
 	ImageUUID string    `json:"image_uuid" gorm:"size:36;not null"`
+	AudioUUID string    `json:"audio_uuid,omitempty" gorm:"size:36"`
 	Emoji     string    `json:"emoji,omitempty" gorm:"size:16"`
 	SortOrder int       `json:"sort_order" gorm:"not null;default:0;index"`
 	CreatedAt time.Time `json:"created_at"`
@@ -59,6 +60,7 @@ type CreateStickerInput struct {
 	Slug      string
 	Title     string
 	ImageUUID string
+	AudioUUID string
 	Emoji     string
 	SortOrder int
 }
@@ -70,6 +72,7 @@ func CreateSticker(ctx context.Context, db *gorm.DB, in CreateStickerInput) (Sti
 		Slug:      strings.TrimSpace(in.Slug),
 		Title:     in.Title,
 		ImageUUID: strings.TrimSpace(in.ImageUUID),
+		AudioUUID: strings.TrimSpace(in.AudioUUID),
 		Emoji:     in.Emoji,
 		SortOrder: in.SortOrder,
 	}
@@ -84,6 +87,7 @@ func CreateSticker(ctx context.Context, db *gorm.DB, in CreateStickerInput) (Sti
 type UpdateStickerInput struct {
 	Title     *string
 	ImageUUID *string
+	AudioUUID *string
 	Emoji     *string
 	SortOrder *int
 }
@@ -96,6 +100,9 @@ func (s *Sticker) Update(ctx context.Context, db *gorm.DB, in UpdateStickerInput
 	}
 	if in.ImageUUID != nil {
 		updates["image_uuid"] = strings.TrimSpace(*in.ImageUUID)
+	}
+	if in.AudioUUID != nil {
+		updates["audio_uuid"] = strings.TrimSpace(*in.AudioUUID)
 	}
 	if in.Emoji != nil {
 		updates["emoji"] = *in.Emoji
