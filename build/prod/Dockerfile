@@ -1,6 +1,6 @@
 # Dockerfile References: https://docs.docker.com/engine/reference/builder/
 
-ARG GOLANG_VERSION='1.27.2'
+ARG GOLANG_VERSION='1.27.5'
 
 FROM golang:${GOLANG_VERSION}-alpine as builder
 

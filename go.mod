@@ -1,6 +1,6 @@
 module chickchirick-stickers
 
-go 1.27.2
+go 1.27.5
 
 require (
 	github.com/gin-contrib/cors v1.7.7

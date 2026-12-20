@@ -1,0 +1,101 @@
+# GitLab CI/CD — dev
+stages: [build, test, deploy]
+default:
+  tags: [docker, chickchirick, prod]
+  interruptible: true
+variables:
+  GO_VERSION: "1.27.5"
+  GOPROXY: "https://proxy.golang.org,direct"
+  CGO_ENABLED: "0"
+  COMPOSE_PROJECT_NAME: chickchirick-stickers
+
+build:
+  stage: build
+  image: golang:${GO_VERSION}-alpine
+  before_script:
+    - apk add --no-cache git
+  script:
+    - go mod download
+    - mkdir -p bin
+    - go build -gcflags="all=-N -l" -o bin/stickers ./cmd/main.go
+    - cp bin/stickers main
+  artifacts:
+    paths: [bin/stickers, main]
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+test:
+  stage: test
+  image: golang:${GO_VERSION}-alpine
+  before_script:
+    - apk add --no-cache git
+  script:
+    - go mod download
+    - go test ./... -count=1 -timeout 3m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+"deploy:dev":
+  stage: deploy
+  image: docker:24
+  resource_group: dev
+  interruptible: false
+  needs:
+    - job: build
+      artifacts: true
+    - job: test
+      artifacts: false
+  script:
+    - |
+      if [ -n "${DEV_ENV_FILE:-}" ]; then
+        cp "$DEV_ENV_FILE" .env
+      elif [ -f .env.dev ]; then
+        cp .env.dev .env
+      elif [ ! -f .env ]; then
+        echo "Configure DEV_ENV_FILE (GitLab File variable)" >&2
+        exit 1
+      fi
+    - |
+      sed -i "s|^FRONTEND_APP=.*|FRONTEND_APP=http://192.168.0.102:5173|" .env
+    - test -s main
+    - |
+      docker network inspect chickchirick-shared-network >/dev/null 2>&1 || docker network create chickchirick-shared-network || docker network inspect chickchirick-shared-network >/dev/null
+      docker run --rm -v /srv/chickchirick:/deploy alpine:3.22 mkdir -p "/deploy/$COMPOSE_PROJECT_NAME"
+      set -o pipefail
+      tar --exclude=.git --exclude=data --exclude=node_modules --exclude=dist -cf - . | docker run --rm -i -v /srv/chickchirick:/deploy alpine:3.22 sh -c 'cd "$1" && find . -mindepth 1 -maxdepth 1 ! -name data -exec rm -rf {} + && tar -xf -' sh "/deploy/$COMPOSE_PROJECT_NAME"
+    - |
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose -f docker-compose.yml -f build/dev/docker-compose.yml -f build/dev/docker-compose.ci.yml up -d --build --force-recreate --remove-orphans
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose -f docker-compose.yml -f build/dev/docker-compose.yml -f build/dev/docker-compose.ci.yml ps
+  environment:
+    name: dev
+    url: http://192.168.0.102:8087
+    on_stop: stop:dev
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == "dev"
+
+"stop:dev":
+  stage: deploy
+  image: docker:24
+  resource_group: dev
+  interruptible: false
+  needs: []
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose -f docker-compose.yml -f build/dev/docker-compose.yml -f build/dev/docker-compose.ci.yml down --remove-orphans
+  environment:
+    name: dev
+    action: stop
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "dev"
+      when: manual
+  allow_failure: true
