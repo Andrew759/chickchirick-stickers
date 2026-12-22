@@ -60,8 +60,6 @@ test:
         echo "Configure DEV_ENV_FILE (GitLab File variable)" >&2
         exit 1
       fi
-    - |
-      sed -i "s|^FRONTEND_APP=.*|FRONTEND_APP=http://192.168.0.102:5173|" .env
     - test -s main
     - |
       docker network inspect chickchirick-shared-network >/dev/null 2>&1 || docker network create chickchirick-shared-network || docker network inspect chickchirick-shared-network >/dev/null
